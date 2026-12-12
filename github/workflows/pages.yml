@@ -1,0 +1,59 @@
+# Publishes the web app (the web/ folder) to GitHub Pages.
+#
+# One-time setup in your GitHub repo:
+#   Settings > Pages > Build and deployment > Source: "GitHub Actions".
+#   Settings > Secrets and variables > Actions > Variables:
+#     SUPABASE_URL       https://<your-ref>.supabase.co
+#     SUPABASE_ANON_KEY  your project's anon or publishable key (it is public)
+#     APP_NAME           optional, defaults to Sage
+# If SUPABASE_URL is not set, web/config.js is published as it is in the repo.
+name: Publish web app
+
+on:
+  push:
+    branches: [main]
+    paths: ["web/**", ".github/workflows/pages.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Write config.js from repository variables
+        if: ${{ vars.SUPABASE_URL != '' }}
+        env:
+          SUPABASE_URL: ${{ vars.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ vars.SUPABASE_ANON_KEY }}
+          APP_NAME: ${{ vars.APP_NAME }}
+        run: |
+          node -e '
+            const cfg = {
+              appName: process.env.APP_NAME || "Sage",
+              supabaseUrl: process.env.SUPABASE_URL,
+              supabaseAnonKey: process.env.SUPABASE_ANON_KEY,
+            };
+            require("fs").writeFileSync("web/config.js",
+              "// Written by the Publish web app workflow.\nwindow.SAGE_CONFIG = " + JSON.stringify(cfg, null, 2) + ";\n");
+          '
+          echo "config.js written for $SUPABASE_URL"
+
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: web
+      - id: deployment
+        uses: actions/deploy-pages@v4
