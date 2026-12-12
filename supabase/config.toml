@@ -1,0 +1,19 @@
+# Supabase CLI settings for Sage.
+# project_id here is only a local name; the real project is chosen with
+# `supabase link --project-ref <your-ref>` (or by the GitHub workflow).
+project_id = "sage-chat"
+
+# All functions check the user themselves (signup is used before sign in,
+# chat checks the user's token in code), so the gateway JWT check is off.
+# This also keeps them working with the new "publishable" API keys.
+[functions.chat]
+verify_jwt = false
+
+[functions.signup]
+verify_jwt = false
+
+[functions.connect]
+verify_jwt = false
+
+[functions.tools]
+verify_jwt = false
