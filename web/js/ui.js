@@ -1,4 +1,5 @@
 // Small UI helpers: dialogs, menus, toast, clipboard, icons.
+import { t } from "./i18n.js";
 
 export const $ = (sel, root = document) => root.querySelector(sel);
 export const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -99,18 +100,18 @@ export async function confirmDialog(title, text, okLabel = "OK", danger = false)
   const v = await openDialog({
     title,
     html: `<p>${esc(text)}</p>`,
-    actions: [{ label: "Cancel", value: false }, { label: okLabel, kind: danger ? "danger" : "primary", value: true }],
+    actions: [{ label: t("Cancel"), value: false }, { label: okLabel, kind: danger ? "danger" : "primary", value: true }],
   });
   return v === true;
 }
 
-export async function promptDialog(title, value = "", { label = "", maxLength = 120, okLabel = "Save" } = {}) {
+export async function promptDialog(title, value = "", { label = "", maxLength = 120, okLabel = t("Save") } = {}) {
   let input;
   const v = await openDialog({
     title,
     html: `<label class="field">${label ? `<span>${esc(label)}</span>` : ""}<input dir="auto" maxlength="${maxLength}"></label>`,
     actions: [
-      { label: "Cancel", value: null },
+      { label: t("Cancel"), value: null },
       { label: okLabel, kind: "primary", onClick: (close) => close(input.value.trim() || null) },
     ],
     onMount: (dlg) => {

@@ -110,6 +110,21 @@ export class RemoteAI {
     return out;
   }
 
+  // The Wizard's plan / build answers: streamed text, piece by piece.
+  async siteStream(task, body, signal, onText) {
+    let res;
+    try {
+      res = await fetch(this.store.functionUrl("chat"), {
+        method: "POST", headers: await this.headers(), body: JSON.stringify({ ...body, task }), signal,
+      });
+    } catch (e) {
+      if (e.name === "AbortError") throw e;
+      throw new Error("Could not reach the server. Check your connection.");
+    }
+    if (!res.ok || !res.body) throw await errorFrom(res);
+    return readEventStream(res.body, (d) => { if (d.content) onText(d.content); });
+  }
+
   // POST to one of the server functions ("tools", "connect/status", …) and return its JSON.
   async call(fn, body = {}, signal) {
     let res;

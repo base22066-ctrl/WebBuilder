@@ -25,19 +25,20 @@
       <h1 class="serif auth-title"><span data-app-name>Sage</span></h1>
       <p class="auth-sub" id="authSub">Sign in to continue</p>
       <form id="authForm" autocomplete="on" novalidate>
-        <label class="field"><span>Username</span>
+        <label class="field"><span data-i18n="Username">Username</span>
           <input id="authUser" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" dir="auto" required>
         </label>
-        <label class="field"><span>PIN</span>
+        <label class="field"><span data-i18n="PIN">PIN</span>
           <input id="authPin" name="pin" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="8" autocomplete="current-password" required>
         </label>
-        <label class="field" id="inviteField" hidden><span>Invite code <em>(not needed for the first account)</em></span>
+        <label class="field" id="inviteField" hidden><span><span data-i18n="Invite code">Invite code</span> <em data-i18n="(not needed for the first account)">(not needed for the first account)</em></span>
           <input id="authInvite" name="invite" autocapitalize="none" spellcheck="false">
         </label>
         <p class="form-error" id="authError" role="alert"></p>
         <button class="btn primary wide" id="authSubmit" type="submit">Sign in</button>
       </form>
       <button class="link-btn" id="authSwitch" type="button">New here? Create an account</button>
+      <button class="lang-btn auth-lang" type="button" data-lang-toggle>ع</button>
     </div>
   </section>
 
@@ -48,26 +49,29 @@
     <aside class="sidebar" id="sidebar" aria-label="Chats">
       <div class="side-head">
         <div class="brand"><svg class="logo-mark" viewBox="0 0 64 64" aria-hidden="true"><use href="#logo"/></svg><span class="serif" data-app-name>Sage</span></div>
-        <button class="icon-btn only-mobile" id="closeSide" aria-label="Close menu"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+        <button class="lang-btn" type="button" data-lang-toggle>ع</button>
+        <button class="icon-btn only-mobile" id="closeSide" aria-label="Close menu" data-i18n-label="Close menu"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
       </div>
-      <button class="new-chat" id="newChat"><span class="plus"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></span>New chat</button>
+      <button class="wizard-btn" id="openWizard" data-owner-only hidden><svg viewBox="0 0 24 24"><path d="M15 4V2M15 10V8M11 6h2M17 6h2M4 20L14 10"/><path d="M18.5 2.5l1 1M10.5 2.5l-1 1M18.5 9.5l1-1"/></svg><span data-i18n="Website Wizard">Website Wizard</span></button>
+      <button class="side-link" id="openSites" data-owner-only hidden><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z"/></svg><span data-i18n="My websites">My websites</span></button>
+      <button class="new-chat" id="newChat"><span class="plus"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></span><span data-i18n="New chat">New chat</span></button>
       <label class="search">
         <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg>
-        <input id="search" type="search" placeholder="Search chats" autocomplete="off" dir="auto">
+        <input id="search" type="search" placeholder="Search chats" data-i18n-ph="Search chats" autocomplete="off" dir="auto">
       </label>
       <nav class="chat-list" id="chatList"></nav>
       <button class="me" id="openSettings">
         <span class="avatar" id="meAvatar">?</span>
-        <span class="me-text"><span class="me-name" id="meName"></span><span class="me-sub" id="meSub">Settings</span></span>
+        <span class="me-text"><span class="me-name" id="meName"></span><span class="me-sub" id="meSub" data-i18n="Settings">Settings</span></span>
         <svg class="me-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
       </button>
     </aside>
 
     <main class="main is-home" id="main">
       <header class="topbar">
-        <button class="icon-btn only-mobile" id="openSide" aria-label="Open menu"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h10"/></svg></button>
+        <button class="icon-btn only-mobile" id="openSide" aria-label="Open menu" data-i18n-label="Open menu"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h10"/></svg></button>
         <button class="chat-title" id="chatTitle" dir="auto" title="Rename chat"></button>
-        <button class="icon-btn" id="newChatTop" aria-label="New chat"><svg viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg></button>
+        <button class="icon-btn" id="newChatTop" aria-label="New chat" data-i18n-label="New chat"><svg viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg></button>
       </header>
 
       <div class="scroller" id="scroller">
@@ -76,6 +80,12 @@
             <svg class="logo-mark" viewBox="0 0 64 64" aria-hidden="true"><use href="#logo"/></svg>
             <h1 class="serif" id="greeting" dir="auto">Hello</h1>
           </div>
+          <button class="home-wizard" id="homeWizard" data-owner-only hidden>
+            <span class="hw-ic"><svg viewBox="0 0 24 24"><path d="M15 4V2M15 10V8M11 6h2M17 6h2M4 20L14 10"/><path d="M18.5 2.5l1 1M10.5 2.5l-1 1M18.5 9.5l1-1"/></svg></span>
+            <span class="hw-text"><b data-i18n="Build or change a website">Build or change a website</b><span data-i18n="Start the step-by-step wizard">Start the step-by-step wizard</span></span>
+            <svg class="hw-go" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>
+          </button>
+          <p class="home-or" data-owner-only hidden><span data-i18n="or ask anything">or ask anything</span></p>
           <div class="home-composer" id="homeComposerSlot"></div>
           <div class="suggestions" id="suggestions"></div>
         </div>
@@ -83,24 +93,24 @@
         <div class="spacer" id="spacer"></div>
       </div>
 
-      <button class="to-bottom" id="toBottom" aria-label="Scroll to the newest message" hidden><svg viewBox="0 0 24 24"><path d="M12 5v14M6 13l6 6 6-6"/></svg></button>
+      <button class="to-bottom" id="toBottom" aria-label="Scroll to the newest message" data-i18n-label="Scroll to the newest message" hidden><svg viewBox="0 0 24 24"><path d="M12 5v14M6 13l6 6 6-6"/></svg></button>
 
       <div class="bottom-dock" id="bottomDock">
         <div class="composer-slot" id="dockComposerSlot">
           <form class="composer" id="composer">
             <div class="ctx-row" id="ctxRow" hidden></div>
-            <textarea id="input" rows="1" dir="auto" placeholder="How can I help you today?" aria-label="Message"></textarea>
+            <textarea id="input" rows="1" dir="auto" placeholder="How can I help you today?" aria-label="Message" data-i18n-label="Message"></textarea>
             <div class="composer-row">
               <button type="button" class="mode-pill" id="modeBtn" aria-haspopup="menu"><span id="modeLabel">Fast</span><svg viewBox="0 0 24 24"><path d="M7 10l5 5 5-5"/></svg></button>
               <div class="grow"></div>
-              <button type="submit" class="send" id="sendBtn" aria-label="Send" disabled>
+              <button type="submit" class="send" id="sendBtn" aria-label="Send" data-i18n-label="Send" disabled>
                 <svg class="i-send" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></svg>
                 <svg class="i-stop" viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" rx="1.5"/></svg>
               </button>
             </div>
           </form>
         </div>
-        <p class="disclaimer"><span data-app-name>Sage</span> can make mistakes. Please double-check important answers.</p>
+        <p class="disclaimer"><span data-app-name>Sage</span> <span data-i18n="can make mistakes. Please double-check important answers.">can make mistakes. Please double-check important answers.</span></p>
       </div>
     </main>
   </div>

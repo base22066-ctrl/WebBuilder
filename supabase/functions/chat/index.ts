@@ -15,12 +15,13 @@ import { admin, HttpError, requireUser } from "../_shared/auth.ts";
 import { corsHeaders, env, json } from "../_shared/http.ts";
 import { toolDefinitions } from "../_shared/tools.ts";
 import type { Provider } from "../_shared/providers.ts";
+import { siteBuildMessages, sitePlanMessages } from "../_shared/siteprompts.ts";
 
 type Msg = { role: "user" | "assistant"; content: string };
 // deno-lint-ignore no-explicit-any
 type AnyMsg = Record<string, any>;
 type Body = {
-  task?: "chat" | "title" | "agent";
+  task?: "chat" | "title" | "agent" | "site_plan" | "site_build";
   context?: unknown;
   mode?: "fast" | "think";
   messages?: unknown;
@@ -181,6 +182,24 @@ Deno.serve(async (req) => {
   }
   const name0 = typeof body.name === "string" ? body.name.slice(0, 80) : "";
   const instr0 = typeof body.instructions === "string" ? body.instructions.slice(0, 4000) : "";
+
+  // ----- Wizard: plan or build a website (streamed) -----
+  if (body.task === "site_plan" || body.task === "site_build") {
+    const build = body.task === "site_build";
+    const msgs = build ? siteBuildMessages(body, APP_NAME) : sitePlanMessages(body, APP_NAME);
+    const payload: Record<string, unknown> = { model: MODEL, stream: true, messages: msgs };
+    if (build) payload.max_tokens = 8192;
+    let res = await callApi(payload, false, req.signal);
+    if (build && res.status === 400) {
+      const text = await res.text();
+      if (/max_tokens/i.test(text)) { delete payload.max_tokens; res = await callApi(payload, false, req.signal); }
+      else res = new Response(text, { status: 400 });
+    }
+    if (!res.ok || !res.body) return upstreamError(req, res);
+    return new Response(res.body, {
+      headers: { ...corsHeaders(req), "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-cache" },
+    });
+  }
 
   // ----- agent step: may call GitHub / Supabase tools -----
   if (body.task === "agent") {

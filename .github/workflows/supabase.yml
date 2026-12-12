@@ -6,10 +6,13 @@
 #     SUPABASE_PROJECT_REF   the id in your project URL (https://<ref>.supabase.co)
 #     ALLOWED_ORIGINS        optional, e.g. https://you.github.io
 #     AI_MODEL, AI_THINKING_MODEL, AI_BASE_URL   optional overrides
+#     SITES_REPO             optional: the repo for your websites (default Projects)
 #   Secrets:
 #     SUPABASE_ACCESS_TOKEN  from supabase.com > Account > Access Tokens
 #     DEEPSEEK_API_KEY       from platform.deepseek.com > API keys
 #     SIGNUP_CODE            optional invite code for extra accounts
+#     SITES_GITHUB_TOKEN     for the Website Wizard: a GitHub token (classic, "repo"
+#                            scope) from the account that hosts your websites
 #     TOKEN_ENCRYPTION_KEY   optional: a long random string used to encrypt the
 #                            GitHub / Supabase access people link (recommended)
 #   For "Connect with GitHub / Supabase" sign-in (optional, see README):
@@ -73,11 +76,13 @@ jobs:
           GITHUB_APP_CLIENT_SECRET: ${{ secrets.GITHUB_APP_CLIENT_SECRET }}
           SB_OAUTH_CLIENT_ID: ${{ secrets.SB_OAUTH_CLIENT_ID }}
           SB_OAUTH_CLIENT_SECRET: ${{ secrets.SB_OAUTH_CLIENT_SECRET }}
+          SITES_GITHUB_TOKEN: ${{ secrets.SITES_GITHUB_TOKEN }}
+          SITES_REPO: ${{ vars.SITES_REPO }}
         run: |
           args=()
           for name in DEEPSEEK_API_KEY SIGNUP_CODE ALLOWED_ORIGINS AI_MODEL AI_THINKING_MODEL AI_BASE_URL \
                       TOKEN_ENCRYPTION_KEY GITHUB_APP_SLUG GITHUB_APP_CLIENT_ID GITHUB_APP_CLIENT_SECRET \
-                      SB_OAUTH_CLIENT_ID SB_OAUTH_CLIENT_SECRET; do
+                      SB_OAUTH_CLIENT_ID SB_OAUTH_CLIENT_SECRET SITES_GITHUB_TOKEN SITES_REPO; do
             if [ -n "${!name}" ]; then args+=("$name=${!name}"); fi
           done
           if [ ${#args[@]} -gt 0 ]; then
@@ -88,6 +93,6 @@ jobs:
 
       - name: Deploy edge functions
         run: |
-          for fn in chat signup connect tools; do
+          for fn in chat signup connect tools sites; do
             supabase functions deploy "$fn" --project-ref "$PROJECT_REF" --no-verify-jwt --use-api --yes
           done

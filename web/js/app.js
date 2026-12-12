@@ -5,6 +5,8 @@ import { renderMarkdown } from "./markdown.js";
 import { $, esc, icons, toast, copyText, openDialog, confirmDialog, promptDialog, openMenu, closeMenu } from "./ui.js";
 import { runAgent, newTurn, turnText, savedMeta, historyContent } from "./agent.js";
 import { filesPreviewHtml } from "./diff.js";
+import { t, isAr, setLang, translatePage } from "./i18n.js";
+import { initWizard, routeScreen, openWizard, siteStatus, wizIcons } from "./wizard.js";
 
 /* ---------------- setup ---------------- */
 const cfg = window.SAGE_CONFIG || {};
@@ -14,14 +16,14 @@ const store = DEMO ? new LocalStore() : new SupabaseStore(cfg.supabaseUrl, cfg.s
 const ai = DEMO ? new DemoAI(APP_NAME) : new RemoteAI(store);
 
 const MODES = {
-  fast: { label: "Fast", sub: "Quick answers for everyday tasks", icon: icons.bolt },
-  think: { label: "Thinking", sub: "Thinks first: better for hard problems, slower", icon: icons.brain },
+  fast: { label: t("Fast"), sub: t("Quick answers for everyday tasks"), icon: icons.bolt },
+  think: { label: t("Thinking"), sub: t("Thinks first: better for hard problems, slower"), icon: icons.brain },
 };
 const SUGGESTIONS = [
-  { icon: icons.write, label: "Write", text: "Help me write a short, friendly message to " },
-  { icon: icons.learn, label: "Learn", text: "Explain in simple words how " },
-  { icon: icons.code, label: "Code", text: "Help me find the bug in this code:\n\n" },
-  { icon: icons.life, label: "Life stuff", text: "Give me some ideas for " },
+  { icon: icons.write, label: t("Write"), text: t("Help me write a short, friendly message to ") },
+  { icon: icons.learn, label: t("Learn"), text: t("Explain in simple words how ") },
+  { icon: icons.code, label: t("Code"), text: t("Help me find the bug in this code:\n\n") },
+  { icon: icons.life, label: t("Life stuff"), text: t("Give me some ideas for ") },
 ];
 
 const S = {
@@ -58,10 +60,12 @@ const isPhone = () => matchMedia("(max-width: 820px)").matches;
 document.addEventListener("touchmove", (e) => { if (e.touches.length > 1) e.preventDefault(); }, { passive: false });
 
 /* ---------------- start ---------------- */
+translatePage();
 document.querySelectorAll("[data-app-name]").forEach((n) => (n.textContent = APP_NAME));
 document.title = APP_NAME;
-el.input.placeholder = "How can I help you today?";
+el.input.placeholder = t("How can I help you today?");
 
+initWizard({ ai, cfg, APP_NAME, DEMO, navigate, closeSidebar, openSidebar, renderMarkdown });
 boot();
 
 async function boot() {
@@ -86,9 +90,9 @@ function showAuth(message = "") {
 function setAuthMode(mode) {
   authMode = mode;
   const up = mode === "signup";
-  $("#authSub").textContent = up ? "Create your account" : "Sign in to continue";
-  $("#authSubmit").textContent = up ? "Create account" : "Sign in";
-  $("#authSwitch").textContent = up ? "Have an account? Sign in" : "New here? Create an account";
+  $("#authSub").textContent = up ? t("Create your account") : t("Sign in to continue");
+  $("#authSubmit").textContent = up ? t("Create account") : t("Sign in");
+  $("#authSwitch").textContent = up ? t("Have an account? Sign in") : t("New here? Create an account");
   $("#inviteField").hidden = !up;
   $("#authPin").autocomplete = up ? "new-password" : "current-password";
   $("#authError").textContent = "";
@@ -100,8 +104,8 @@ $("#authForm").addEventListener("submit", async (e) => {
   const err = $("#authError");
   const username = normalizeUsername($("#authUser").value);
   const pin = $("#authPin").value.trim();
-  if (!validUsername(username)) { err.textContent = "Username must be 3 to 30 characters, without @."; return; }
-  if (!validPin(pin)) { err.textContent = "PIN must be 4 to 8 digits."; return; }
+  if (!validUsername(username)) { err.textContent = t("Username must be 3 to 30 characters, without @."); return; }
+  if (!validPin(pin)) { err.textContent = t("PIN must be 4 to 8 digits."); return; }
   const btn = $("#authSubmit");
   btn.disabled = true;
   err.textContent = "";
@@ -138,7 +142,26 @@ async function startApp() {
   renderChatList();
   route();
   loadConnections();
+  showWizardButtons();
 }
+
+/* ---------------- Website Wizard entry points ---------------- */
+// Only the owner builds websites: the buttons show once the server says so.
+async function showWizardButtons() {
+  let owner = DEMO;
+  if (!DEMO) {
+    try { owner = !!(await siteStatus()).owner; } catch (e) { console.warn(e); }
+  }
+  document.querySelectorAll("[data-owner-only]").forEach((n) => { n.hidden = !owner; });
+}
+$("#openWizard").addEventListener("click", () => { closeSidebar(); openWizard(); });
+$("#homeWizard").addEventListener("click", () => openWizard());
+$("#openSites").addEventListener("click", () => { closeSidebar(); navigate("#/sites"); });
+document.querySelectorAll("[data-lang-toggle]").forEach((b) => {
+  b.textContent = isAr() ? "EN" : "ع";
+  b.setAttribute("aria-label", isAr() ? "English" : "العربية");
+  b.addEventListener("click", () => setLang(isAr() ? "en" : "ar"));
+});
 
 window.addEventListener("hashchange", route);
 function route() {
@@ -152,6 +175,7 @@ function route() {
     openConnections({ ok: q.get("ok"), error: q.get("error"), provider: q.get("provider") });
     return;
   }
+  if (routeScreen(location.hash)) return;
   const m = location.hash.match(/^#\/c\/([0-9a-f-]{36})$/i);
   if (m) openChat(m[1]);
   else goHome();
@@ -219,7 +243,7 @@ const currentChat = () => S.chats.find((c) => c.id === S.currentId);
 
 function renderTitle() {
   const c = currentChat();
-  el.chatTitle.textContent = c ? c.title : "";
+  el.chatTitle.textContent = c ? (c.title === "New chat" ? t("New chat") : c.title) : "";
   el.chatTitle.disabled = !c;
   document.title = c && c.title !== "New chat" ? `${c.title} · ${APP_NAME}` : APP_NAME;
 }
@@ -232,14 +256,14 @@ function renderMe() {
   const name = displayName() || S.profile?.username || "You";
   el.meName.textContent = name;
   el.meAvatar.textContent = [...name][0]?.toUpperCase() || "?";
-  el.meSub.innerHTML = DEMO ? '<span class="tag-demo">Demo mode</span>' : "Settings";
+  el.meSub.innerHTML = DEMO ? '<span class="tag-demo">Demo mode</span>' : t("Settings");
 }
 
 function renderGreeting() {
   const h = new Date().getHours();
-  const part = h < 5 ? "Hello" : h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : h < 22 ? "Good evening" : "Hello";
+  const part = h < 5 ? t("Hello") : h < 12 ? t("Good morning") : h < 17 ? t("Good afternoon") : h < 22 ? t("Good evening") : t("Hello");
   const name = displayName();
-  el.greeting.textContent = name ? `${part}, ${name}` : `${part}! How can I help?`;
+  el.greeting.textContent = name ? `${part}${isAr() ? "، " : ", "}${name}` : t("{part}! How can I help?", { part });
 }
 
 function renderSuggestions() {
@@ -261,7 +285,7 @@ function renderSuggestions() {
 }
 
 function renderMode() {
-  el.modeLabel.textContent = MODES[S.profile?.model]?.label || "Fast";
+  el.modeLabel.textContent = MODES[S.profile?.model]?.label || t("Fast");
 }
 
 el.modeBtn.addEventListener("click", () => {
@@ -283,11 +307,11 @@ function groupLabel(iso) {
   const d = new Date(iso);
   const today = new Date(); today.setHours(0, 0, 0, 0);
   const day = 86400000;
-  if (d >= today) return "Today";
-  if (d >= today - day) return "Yesterday";
-  if (d >= today - 7 * day) return "Previous 7 days";
-  if (d >= today - 30 * day) return "Previous 30 days";
-  return "Older";
+  if (d >= today) return t("Today");
+  if (d >= today - day) return t("Yesterday");
+  if (d >= today - 7 * day) return t("Previous 7 days");
+  if (d >= today - 30 * day) return t("Previous 30 days");
+  return t("Older");
 }
 
 function renderChatList() {
@@ -296,12 +320,12 @@ function renderChatList() {
   if (q) chats = chats.filter((c) => c.title.toLowerCase().includes(q) || S.searchHits?.has(c.id));
   el.chatList.innerHTML = "";
   if (!chats.length) {
-    el.chatList.innerHTML = `<div class="list-empty">${q ? "No chats match your search." : "Your chats will show up here."}</div>`;
+    el.chatList.innerHTML = `<div class="list-empty">${q ? t("No chats match your search.") : t("Your chats will show up here.")}</div>`;
     return;
   }
   let last = null;
   for (const c of chats) {
-    const g = q ? "Results" : groupLabel(c.updated_at);
+    const g = q ? t("Results") : groupLabel(c.updated_at);
     if (g !== last) {
       const h = document.createElement("div");
       h.className = "group-label";
@@ -312,9 +336,9 @@ function renderChatList() {
     const item = document.createElement("div");
     item.className = "chat-item" + (c.id === S.currentId ? " active" : "");
     item.dataset.id = c.id;
-    item.innerHTML = `<button class="chat-link" dir="auto">${esc(c.title)}</button>` +
-      (S.gens.has(c.id) ? '<span class="live" title="Replying…"></span>' : "") +
-      `<button class="chat-more" aria-label="Chat options">${icons.more}</button>`;
+    item.innerHTML = `<button class="chat-link" dir="auto">${esc(c.title === "New chat" ? t("New chat") : c.title)}</button>` +
+      (S.gens.has(c.id) ? '<span class="live" title=t("Replying…")></span>' : "") +
+      `<button class="chat-more" aria-label=t("Chat options")>${icons.more}</button>`;
     el.chatList.appendChild(item);
   }
 }
@@ -326,8 +350,8 @@ el.chatList.addEventListener("click", (e) => {
   if (e.target.closest(".chat-more")) {
     item.classList.add("menu-open");
     openMenu(e.target.closest(".chat-more"), [
-      { label: "Rename", icon: icons.pen, onClick: () => renameChat(id) },
-      { label: "Delete", icon: icons.trash, danger: true, onClick: () => deleteChat(id) },
+      { label: t("Rename"), icon: icons.pen, onClick: () => renameChat(id) },
+      { label: t("Delete"), icon: icons.trash, danger: true, onClick: () => deleteChat(id) },
     ], { align: "end" });
     return;
   }
@@ -372,7 +396,7 @@ async function renameChat(id) {
 async function deleteChat(id) {
   const c = S.chats.find((x) => x.id === id);
   if (!c) return;
-  const ok = await confirmDialog("Delete chat?", `“${c.title}” and all its messages will be deleted. This can't be undone.`, "Delete", true);
+  const ok = await confirmDialog("Delete chat?", `“${c.title}” and all its messages will be deleted. This can't be undone.`, t("Delete"), true);
   if (!ok) return;
   S.gens.get(id)?.ctrl.abort();
   try {
@@ -418,7 +442,7 @@ function userNode(m) {
   d.id = userNodeId(m);
   d.dataset.id = m.id;
   if (S.editingId === m.id) {
-    d.innerHTML = `<div class="edit-box"><textarea dir="auto" aria-label="Edit message"></textarea>
+    d.innerHTML = `<div class="edit-box"><textarea dir="auto" aria-label=t("Edit message")></textarea>
       <div class="edit-actions"><button class="btn ghost" data-act="edit-cancel">Cancel</button><button class="btn primary" data-act="edit-save">Send</button></div></div>`;
     const ta = d.querySelector("textarea");
     ta.value = m.content;
@@ -436,7 +460,7 @@ function userNode(m) {
   bubble.textContent = m.content;
   const acts = document.createElement("div");
   acts.className = "msg-actions";
-  acts.innerHTML = `<button class="act" data-act="copy" aria-label="Copy" title="Copy">${icons.copy}</button>` +
+  acts.innerHTML = `<button class="act" data-act="copy" aria-label=t("Copy") title=t("Copy")>${icons.copy}</button>` +
     (S.gens.has(S.currentId) ? "" : `<button class="act" data-act="edit" aria-label="Edit" title="Edit">${icons.edit}</button>`);
   d.append(bubble, acts);
   return d;
@@ -460,10 +484,10 @@ function aiNode(m, isLast) {
   acts.className = "msg-actions";
   const fb = m.feedback;
   acts.innerHTML =
-    `<button class="act" data-act="copy" aria-label="Copy" title="Copy">${icons.copy}</button>` +
-    (isLast ? `<button class="act" data-act="retry" aria-label="Retry" title="Retry">${icons.retry}</button>` : "") +
-    `<button class="act${fb === 1 ? " on" : ""}" data-act="up" aria-label="Good reply" title="Good reply">${icons.up}</button>` +
-    `<button class="act${fb === -1 ? " on" : ""}" data-act="down" aria-label="Bad reply" title="Bad reply">${icons.down}</button>`;
+    `<button class="act" data-act="copy" aria-label=t("Copy") title=t("Copy")>${icons.copy}</button>` +
+    (isLast ? `<button class="act" data-act="retry" aria-label=t("Retry") title=t("Retry")>${icons.retry}</button>` : "") +
+    `<button class="act${fb === 1 ? " on" : ""}" data-act="up" aria-label=t("Good reply") title=t("Good reply")>${icons.up}</button>` +
+    `<button class="act${fb === -1 ? " on" : ""}" data-act="down" aria-label=t("Bad reply") title=t("Bad reply")>${icons.down}</button>`;
   const notes = [];
   if (m.meta?.thought_secs) notes.push(`Thought for ${m.meta.thought_secs}s`);
   if (m.meta?.stopped || m.meta?.state === "stopped") notes.push("Stopped");
@@ -475,9 +499,9 @@ function aiNode(m, isLast) {
     const box = document.createElement("div");
     box.className = "agent-resume";
     const why = st === "awaiting" ? "A change is waiting for your OK."
-      : st === "error" ? (m.meta.error || "Something went wrong.")
-      : st === "running" ? "This reply was interrupted." : "You stopped this reply.";
-    box.innerHTML = `<span dir="auto">${esc(why)}</span><button class="btn" data-act="continue">${st === "awaiting" ? "Review" : "Continue"}</button>`;
+      : st === "error" ? (m.meta.error || t("Something went wrong."))
+      : st === "running" ? t("This reply was interrupted.") : t("You stopped this reply.");
+    box.innerHTML = `<span dir="auto">${esc(why)}</span><button class="btn" data-act="continue">${st === "awaiting" ? t("Review") : t("Continue")}</button>`;
     d.append(box);
   }
   d.append(acts);
@@ -520,9 +544,9 @@ function updateStream() {
     thinking = live.thinkStart && !live.text;
     const st = gen.agent.state;
     if (!thinking && !live.text) {
-      label = gen.ctrl.signal.aborted ? "Stopping after this step…"
-        : st === "awaiting" ? (gen.approval ? "Waiting for your OK" : "Preparing a preview…")
-        : gen.agent.blocks.some((b) => b.t === "tool" && b.status === "running") ? "Working…" : "";
+      label = gen.ctrl.signal.aborted ? t("Stopping after this step…")
+        : st === "awaiting" ? (gen.approval ? t("Waiting for your OK") : t("Preparing a preview…"))
+        : gen.agent.blocks.some((b) => b.t === "tool" && b.status === "running") ? t("Working…") : "";
     }
     node.querySelector(".ai-status").classList.toggle("waiting", st === "awaiting" && !!gen.approval);
   } else {
@@ -571,8 +595,8 @@ el.thread.addEventListener("click", async (e) => {
     const code = codeBtn.closest(".code-block").querySelector("pre code");
     await copyText(code.textContent);
     const span = codeBtn.querySelector("span");
-    span.textContent = "Copied";
-    setTimeout(() => (span.textContent = "Copy"), 1500);
+    span.textContent = t("Copied");
+    setTimeout(() => (span.textContent = t("Copy")), 1500);
     return;
   }
   const btn = e.target.closest("[data-act]");
@@ -703,7 +727,7 @@ async function generate(chatId) {
     });
   } catch (e) {
     if (e.name === "AbortError") stopped = true;
-    else { console.error(e); error = e.message || "Something went wrong. Try again."; }
+    else { console.error(e); error = e.message || t("Something went wrong. Try again."); }
   }
   if (gen.thinkStart && !gen.thoughtMs) gen.thoughtMs = performance.now() - gen.thinkStart;
 
@@ -716,7 +740,7 @@ async function generate(chatId) {
     try { saved = await store.addMessage(chatId, { role: "assistant", content: gen.text, meta }); }
     catch (e) { error = error || e.message; }
   } else if (!stopped && !error) {
-    error = "The reply came back empty. Try again.";
+    error = t("The reply came back empty. Try again.");
   }
   S.gens.delete(chatId);
   if (error) S.errors.set(chatId, error);
@@ -877,7 +901,7 @@ async function generateAgent(chatId, resume = null) {
     });
   } catch (e) {
     if (e.name === "AbortError") turn.state = "stopped";
-    else { console.error(e); turn.state = "error"; turn.error = e.message || "Something went wrong."; error = turn.error; }
+    else { console.error(e); turn.state = "error"; turn.error = e.message || t("Something went wrong."); error = turn.error; }
   }
   for (const b of turn.blocks) if (b.t === "tool" && (b.status === "running" || b.status === "awaiting")) b.status = "stopped";
   if (gen.live.text.trim()) turn.blocks.push({ t: "text", text: gen.live.text });
@@ -911,7 +935,7 @@ const STEP_ICON = {
   running: '<span class="spin"></span>', awaiting: icons.hand, done: icons.check,
   error: icons.x, denied: icons.ban, stopped: icons.ban,
 };
-const STEP_NOTE = { denied: "You said no", stopped: "Stopped", error: "Failed" };
+const STEP_NOTE = { denied: t("You said no"), stopped: t("Stopped"), error: t("Failed") };
 
 // Draws a turn's text and steps. Parts that did not change are kept as they
 // are, so open step details and scroll positions inside them survive updates.
@@ -946,7 +970,7 @@ function stepLine(b) {
   const note = STEP_NOTE[b.status] ? `<span class="step-note">${STEP_NOTE[b.status]}</span>` : "";
   const link = b.link ? `<a class="step-link" href="${esc(b.link)}" target="_blank" rel="noopener" aria-label="Open">${icons.link}</a>` : "";
   d.innerHTML = `<summary><span class="step-ic">${STEP_ICON[b.status] || ""}</span><span class="step-label" dir="auto">${esc(b.label)}</span>${note}${link}</summary>` +
-    (b.output ? `<pre class="step-out" dir="ltr">${esc(b.output)}</pre>` : `<div class="step-out muted">${b.status === "running" ? "Working…" : "No details."}</div>`);
+    (b.output ? `<pre class="step-out" dir="ltr">${esc(b.output)}</pre>` : `<div class="step-out muted">${b.status === "running" ? t("Working…") : t("No details.")}</div>`);
   d.querySelector(".step-link")?.addEventListener("click", (e) => e.stopPropagation());
   return d;
 }
@@ -959,7 +983,7 @@ function approvalCard(b, asking) {
   if (p.kind === "files") {
     const split = splitView();
     body = `<div class="ac-tools"><span>${p.files.length} file${p.files.length === 1 ? "" : "s"}</span>` +
-      `<button class="link-btn small" data-act="ap-split">${split ? "One column" : "Side by side"}</button></div>` +
+      `<button class="link-btn small" data-act="ap-split">${split ? t("One column") : t("Side by side")}</button></div>` +
       filesPreviewHtml(p.files, { split });
   } else if (p.kind === "sql") {
     body = `<div class="code-block"><pre><code class="language-sql"></code></pre></div>`;
@@ -1005,15 +1029,15 @@ function renderContext() {
   const ctx = currentContext();
   const chips = [];
   if (S.conn.github?.connected) {
-    const label = ctx.repo ? `${ctx.repo.split("/")[1]}${ctx.branch ? ` · ${ctx.branch}` : ""}` : "Choose a repository";
-    chips.push(`<button type="button" class="ctx-chip${ctx.repo ? " set" : ""}" data-ctx="repo" title="${esc(ctx.repo || "GitHub repository")}">${icons.branch}<span dir="ltr">${esc(label)}</span></button>`);
+    const label = ctx.repo ? `${ctx.repo.split("/")[1]}${ctx.branch ? ` · ${ctx.branch}` : ""}` : t("Choose a repository");
+    chips.push(`<button type="button" class="ctx-chip${ctx.repo ? " set" : ""}" data-ctx="repo" title="${esc(ctx.repo || t("GitHub repository"))}">${icons.branch}<span dir="ltr">${esc(label)}</span></button>`);
   }
   if (S.conn.supabase?.connected) {
-    const label = ctx.project ? ctx.project.name || ctx.project.ref : "Choose a project";
-    chips.push(`<button type="button" class="ctx-chip${ctx.project ? " set" : ""}" data-ctx="project" title="Supabase project">${icons.db}<span dir="auto">${esc(label)}</span></button>`);
+    const label = ctx.project ? ctx.project.name || ctx.project.ref : t("Choose a project");
+    chips.push(`<button type="button" class="ctx-chip${ctx.project ? " set" : ""}" data-ctx="project" title=t("Supabase project")>${icons.db}<span dir="auto">${esc(label)}</span></button>`);
   }
   if (S.currentId && currentChat()?.auto_approve) {
-    chips.push(`<button type="button" class="ctx-chip warn" data-ctx="auto" title="Changes in this chat run without asking. Tap to ask again.">${icons.hand}<span>Auto-approve on</span>${icons.x}</button>`);
+    chips.push(`<button type="button" class="ctx-chip warn" data-ctx="auto" title=t("Changes in this chat run without asking. Tap to ask again.")>${icons.hand}<span>Auto-approve on</span>${icons.x}</button>`);
   }
   row.innerHTML = chips.join("");
   row.hidden = !chips.length;
@@ -1037,14 +1061,14 @@ el.ctxRow?.addEventListener("click", async (e) => {
 async function pickRepo() {
   let repos = null, mainOk = [], q = "";
   await openDialog({
-    title: "GitHub repository",
+    title: t("GitHub repository"),
     html: `<p class="dlg-sub">The AI works in this repository for this chat.</p>
-      <label class="search in-dialog"><input id="repoSearch" type="search" placeholder="Search repositories" autocomplete="off"></label>
+      <label class="search in-dialog"><input id="repoSearch" type="search" placeholder=t("Search repositories") autocomplete="off"></label>
       <div class="pick-list" id="repoList"><div class="list-empty"><span class="spin"></span> Loading…</div></div>`,
     wide: true,
     actions: [
       { label: "No repository", kind: "ghost", onClick: (close) => { setContext({ repo: null, branch: null }); close(); } },
-      { label: "Cancel", value: null },
+      { label: t("Cancel"), value: null },
     ],
     onMount: async (dlg, close) => {
       const list = dlg.querySelector("#repoList");
@@ -1054,7 +1078,7 @@ async function pickRepo() {
         list.innerHTML = shown.length ? shown.map((r) => `<button type="button" class="pick${r.full_name === cur ? " selected" : ""}" data-repo="${esc(r.full_name)}">
             <span class="pick-main" dir="ltr">${esc(r.full_name)}${r.private ? ' <em class="pill">Private</em>' : ""}</span>
             ${r.description ? `<span class="pick-sub" dir="auto">${esc(r.description)}</span>` : ""}</button>`).join("")
-          : `<div class="list-empty">${repos.length ? "No repositories match." : "No repositories yet. If you connected with GitHub sign-in, use “Choose repositories” in Connections."}</div>`;
+          : `<div class="list-empty">${repos.length ? t("No repositories match.") : "No repositories yet. If you connected with GitHub sign-in, use “Choose repositories” in Connections."}</div>`;
       };
       dlg.querySelector("#repoSearch").addEventListener("input", (e) => { q = e.target.value.trim().toLowerCase(); if (repos) paint(); });
       list.addEventListener("click", (e) => {
@@ -1086,7 +1110,7 @@ async function pickBranch(repo, mainOk) {
         <input type="checkbox" id="mainOk"><i></i></label>`,
     wide: true,
     actions: [
-      { label: "Cancel", value: null },
+      { label: t("Cancel"), value: null },
       { label: "Use this repository", kind: "primary", onClick: async (close) => {
           if (allowMain !== mainOk.includes(repo.full_name.toLowerCase())) {
             try { await ai.call("connect/settings", { repo: repo.full_name, main_ok: allowMain }); }
@@ -1103,7 +1127,7 @@ async function pickBranch(repo, mainOk) {
       const list = dlg.querySelector("#branchList");
       let names = [];
       const paint = () => {
-        const opts = [{ v: "", main: "A new branch for each task", sub: "Recommended" }, ...names.map((n) => ({ v: n, main: n, sub: n === repo.default_branch ? "Default branch" : "" }))];
+        const opts = [{ v: "", main: "A new branch for each task", sub: t("Recommended") }, ...names.map((n) => ({ v: n, main: n, sub: n === repo.default_branch ? t("Default branch") : "" }))];
         list.innerHTML = opts.map((o) => `<button type="button" class="pick${o.v === branch ? " selected" : ""}" data-branch="${esc(o.v)}">
           <span class="pick-main" dir="ltr">${esc(o.main)}</span>${o.sub ? `<span class="pick-sub">${esc(o.sub)}</span>` : ""}</button>`).join("");
       };
@@ -1120,13 +1144,13 @@ async function pickBranch(repo, mainOk) {
 
 async function pickProject() {
   await openDialog({
-    title: "Supabase project",
+    title: t("Supabase project"),
     html: `<p class="dlg-sub">The AI works in this project for this chat.</p>
       <div class="pick-list" id="projList"><div class="list-empty"><span class="spin"></span> Loading…</div></div>`,
     wide: true,
     actions: [
       { label: "No project", kind: "ghost", onClick: (close) => { setContext({ project: null }); close(); } },
-      { label: "Cancel", value: null },
+      { label: t("Cancel"), value: null },
     ],
     onMount: async (dlg, close) => {
       const list = dlg.querySelector("#projList");
@@ -1170,7 +1194,7 @@ async function openConnections(back = null) {
   closeSidebar();
   if (DEMO) {
     await openDialog({
-      title: "Connections",
+      title: t("Connections"),
       html: `<p><span class="tag-demo">Demo mode</span> Linking GitHub and Supabase needs the real setup: fill in <b>web/config.js</b> and deploy the server functions (see the README).</p>`,
       actions: [{ label: "OK", kind: "primary", value: null }],
     });
@@ -1178,12 +1202,12 @@ async function openConnections(back = null) {
   }
   if (back?.ok) toast(`${PROVIDERS[back.ok]?.name || "Account"} connected`);
   await openDialog({
-    title: "Connections",
+    title: t("Connections"),
     wide: true,
     html: `<p class="dlg-sub">Link your own accounts so ${esc(APP_NAME)} can work on your projects. Looking around happens on its own; every change asks for your OK first.</p>
       ${back?.error ? `<p class="form-error" dir="auto">${esc(PROVIDERS[back.provider]?.name || "")} ${esc(back.error)}</p>` : ""}
       <div id="connCards"><div class="list-empty"><span class="spin"></span> Loading…</div></div>`,
-    actions: [{ label: "Activity", kind: "ghost", onClick: (close) => { close(); openActivity(); } }, { label: "Done", kind: "primary", value: null }],
+    actions: [{ label: t("Activity"), kind: "ghost", onClick: (close) => { close(); openActivity(); } }, { label: t("Done"), kind: "primary", value: null }],
     onMount: async (dlg) => {
       const box = dlg.querySelector("#connCards");
       const paint = () => {
@@ -1213,7 +1237,7 @@ async function openConnections(back = null) {
           if (S.conn[p]?.connected) toast(`${PROVIDERS[p].name} connected`);
           b.disabled = false;
         } else if (act === "disconnect") {
-          if (!(await confirmDialog(`Disconnect ${PROVIDERS[p].name}?`, `${APP_NAME} will forget the saved access. You can connect again any time.`, "Disconnect", true))) return;
+          if (!(await confirmDialog(`Disconnect ${PROVIDERS[p].name}?`, `${APP_NAME} will forget the saved access. You can connect again any time.`, t("Disconnect"), true))) return;
           await refresh(() => ai.call("connect/disconnect", { provider: p }));
           toast(`${PROVIDERS[p].name} disconnected`);
         }
@@ -1237,13 +1261,13 @@ function connCard(p, info) {
     if (p === "github" && info.method === "oauth" && info.installations === 0) {
       notes.push(`<p class="conn-note">Next, choose which repositories ${esc(APP_NAME)} may use.</p>`);
     }
-    body = `<div class="conn-who">${who}<span class="pill">${info.method === "token" ? "Access token" : "Signed in"}</span></div>${notes.join("")}
+    body = `<div class="conn-who">${who}<span class="pill">${info.method === "token" ? t("Access token") : t("Signed in")}</span></div>${notes.join("")}
       <div class="conn-actions">
         ${p === "github" && info.method === "oauth" && info.install_url ? `<a class="btn" href="${esc(info.install_url)}" target="_blank" rel="noopener">Choose repositories</a>` : ""}
         <button class="btn ghost danger-text" data-conn="disconnect">Disconnect</button></div>`;
   } else {
     body = `${info.oauth ? `<div class="conn-actions"><button class="btn primary" data-conn="start">Connect with ${P.name}</button></div>` : ""}
-      <details class="conn-token"${info.oauth ? "" : " open"}><summary>${info.oauth ? "Use an access token instead" : "Connect with an access token"}</summary>
+      <details class="conn-token"${info.oauth ? "" : " open"}><summary>${info.oauth ? t("Use an access token instead") : t("Connect with an access token")}</summary>
         ${info.oauth ? "" : `<p class="conn-note">Sign-in with ${P.name} isn't set up for this copy of the app (see the README), so paste a token instead.</p>`}
         <p class="conn-help">${P.tokenHelp}</p>
         <div class="token-row"><input type="password" autocomplete="off" spellcheck="false" placeholder="${P.placeholder}" aria-label="${P.name} access token">
@@ -1252,7 +1276,7 @@ function connCard(p, info) {
       </details>`;
   }
   return `<section class="conn-card" data-provider="${p}">
-    <div class="conn-head"><span class="conn-ic">${P.icon}</span><div><b>${P.name}</b><span>${info.connected ? "Connected" : "Not connected"}</span></div></div>
+    <div class="conn-head"><span class="conn-ic">${P.icon}</span><div><b>${P.name}</b><span>${info.connected ? t("Connected") : t("Not connected")}</span></div></div>
     <p class="conn-what">${P.what}</p>${body}</section>`;
 }
 
@@ -1260,11 +1284,11 @@ function connCard(p, info) {
 async function openActivity() {
   closeSidebar();
   await openDialog({
-    title: "Activity",
+    title: t("Activity"),
     wide: true,
-    html: `<p class="dlg-sub">Everything the AI did with your GitHub and Supabase accounts.</p>
+    html: `<p class="dlg-sub">${esc(t("Everything the AI published or changed"))}</p>
       <div class="activity" id="actList"><div class="list-empty"><span class="spin"></span> Loading…</div></div>`,
-    actions: [{ label: "Close", kind: "primary", value: null }],
+    actions: [{ label: t("Close"), kind: "primary", value: null }],
     onMount: async (dlg, close) => {
       const list = dlg.querySelector("#actList");
       let rows;
@@ -1277,7 +1301,7 @@ async function openActivity() {
         const chat = r.conversation_id && S.chats.some((c) => c.id === r.conversation_id) ? r.conversation_id : null;
         return `<div class="act-row s-${st}"><span class="step-ic">${STEP_ICON[st] || ""}</span>
           <div class="act-main"><span class="act-title" dir="auto">${esc(r.title)}</span>
-            <span class="act-sub">${esc(fmt.format(new Date(r.created_at)))} · ${r.kind === "write" ? "Change" : "Look"}${r.status === "denied" ? " · You said no" : r.status === "error" ? " · Failed" : ""}
+            <span class="act-sub">${esc(fmt.format(new Date(r.created_at)))} · ${r.kind === "write" ? t("Change") : t("Look")}${r.status === "denied" ? " · You said no" : r.status === "error" ? " · Failed" : ""}
             ${chat ? ` · <a href="#/c/${chat}" data-close>Open chat</a>` : ""}${r.link ? ` · <a href="${esc(r.link)}" target="_blank" rel="noopener">View</a>` : ""}</span>
             ${r.detail ? `<span class="act-detail" dir="auto">${esc(r.detail)}</span>` : ""}</div></div>`;
       }).join("");
@@ -1295,7 +1319,7 @@ function autosize() { fit(el.input); }
 function updateSendBtn() {
   const busy = !!(S.currentId && S.gens.has(S.currentId));
   el.sendBtn.classList.toggle("stop", busy);
-  el.sendBtn.setAttribute("aria-label", busy ? "Stop" : "Send");
+  el.sendBtn.setAttribute("aria-label", busy ? t("Stop") : t("Send"));
   el.sendBtn.disabled = !busy && !el.input.value.trim();
 }
 el.input.addEventListener("input", () => { autosize(); updateSendBtn(); });
@@ -1323,34 +1347,42 @@ async function openSettings() {
   const p = S.profile;
   let mode = p.model || "fast";
   const account = DEMO
-    ? `<p><span class="tag-demo">Demo mode</span> Chats are saved in this browser only and replies are samples.
-       To use the real AI, fill in <b>web/config.js</b> (see the README).</p>`
-    : `<p>Signed in as <b dir="auto">${esc(p.username)}</b></p>`;
+    ? `<p><span class="tag-demo">${esc(t("Demo mode"))}</span> ${esc(t("Chats are saved in this browser only and replies are samples. To use the real AI, fill in web/config.js (see the README)."))}</p>`
+    : `<p>${esc(t("Signed in as"))} <b dir="auto">${esc(p.username)}</b></p>`;
   const linked = ["github", "supabase"].filter((k) => S.conn?.[k]?.connected).map((k) => (k === "github" ? "GitHub" : "Supabase"));
+  const owner = !$("#openSites").hidden;
   await openDialog({
-    title: "Settings",
+    title: t("Settings"),
     html: `
-      <label class="field"><span>What should ${esc(APP_NAME)} call you?</span>
+      <label class="field"><span>${esc(t("What should {name} call you?", { name: APP_NAME }))}</span>
         <input id="setName" maxlength="60" dir="auto" autocomplete="off"></label>
-      <label class="field"><span>How should ${esc(APP_NAME)} respond?</span>
+      <label class="field"><span>${esc(t("How should {name} respond?", { name: APP_NAME }))}</span>
         <textarea id="setInstr" maxlength="4000" dir="auto"
-          placeholder="For example: Keep answers short. I'm learning JavaScript. Reply in Arabic."></textarea></label>
-      <div class="field"><span>Model</span></div>
+          placeholder="${esc(t("For example: Keep answers short. I'm learning JavaScript. Reply in Arabic."))}"></textarea></label>
+      <div class="field"><span>${esc(t("Model"))}</span></div>
       <div class="radio-row" id="setMode">${Object.entries(MODES).map(([k, m]) =>
-        `<button type="button" class="radio-card" data-mode="${k}"><b>${m.label}</b><span>${esc(m.sub)}</span></button>`).join("")}</div>
+        `<button type="button" class="radio-card" data-mode="${k}"><b>${esc(m.label)}</b><span>${esc(m.sub)}</span></button>`).join("")}</div>
+      <div class="field"><span>${esc(t("Language"))}</span></div>
+      <div class="radio-row" id="setLang">
+        <button type="button" class="radio-card${isAr() ? "" : " selected"}" data-lang="en"><b>English</b></button>
+        <button type="button" class="radio-card${isAr() ? " selected" : ""}" data-lang="ar"><b>العربية</b></button></div>
       <div class="settings-section">
-        <button type="button" class="settings-link" id="setConn">${icons.plug}<span><b>Connections</b><em>${linked.length ? esc(linked.join(" and ")) + " connected" : "Link your GitHub and Supabase accounts"}</em></span></button>
-        <button type="button" class="settings-link" id="setAct">${icons.list}<span><b>Activity</b><em>What the AI did in your accounts</em></span></button>
+        ${owner ? `<button type="button" class="settings-link" id="setSites">${wizIcons.globe}<span><b>${esc(t("My websites"))}</b><em>${esc(t("Websites you made with the wizard"))}</em></span></button>
+        <button type="button" class="settings-link" id="setSetup">${wizIcons.tool}<span><b>${esc(t("Website setup"))}</b><em>${esc(t("Check what is set up for publishing websites"))}</em></span></button>` : ""}
+        <button type="button" class="settings-link" id="setAct">${icons.list}<span><b>${esc(t("Activity"))}</b><em>${esc(t("Everything the AI published or changed"))}</em></span></button>
       </div>
+      <details class="settings-section advanced"><summary>${esc(t("Advanced"))}</summary>
+        <button type="button" class="settings-link" id="setConn">${icons.plug}<span><b>${esc(t("Connections"))}</b><em>${linked.length ? esc(t("{list} connected", { list: linked.join(" + ") })) : esc(t("Link your own GitHub and Supabase accounts to work on other projects in the chat"))}</em></span></button>
+      </details>
       <div class="settings-section">${account}</div>`,
     actions: [
       DEMO
-        ? { label: "Clear demo data", kind: "ghost", onClick: async (close) => {
-            if (await confirmDialog("Clear demo data?", "All demo chats in this browser will be deleted.", "Clear", true)) {
+        ? { label: t("Clear demo data"), kind: "ghost", onClick: async (close) => {
+            if (await confirmDialog(t("Clear demo data?"), t("All demo chats in this browser will be deleted."), t("Clear"), true)) {
               store.reset(); close(); location.hash = "#/"; location.reload();
             }
           } }
-        : { label: "Sign out", kind: "ghost", onClick: async (close) => {
+        : { label: t("Sign out"), kind: "ghost", onClick: async (close) => {
             close();
             S.gens.forEach((g) => g.ctrl.abort());
             await store.signOut();
@@ -1358,8 +1390,8 @@ async function openSettings() {
             history.replaceState(null, "", "#/");
             showAuth();
           } },
-      { label: "Cancel", value: null },
-      { label: "Save", kind: "primary", onClick: async (close) => {
+      { label: t("Cancel"), value: null },
+      { label: t("Save"), kind: "primary", onClick: async (close) => {
           const patch = {
             display_name: $("#setName").value.trim(),
             custom_instructions: $("#setInstr").value.trim(),
@@ -1375,6 +1407,9 @@ async function openSettings() {
     ],
     onMount: (dlg, close) => {
       dlg.querySelector("#setConn").addEventListener("click", () => { close(); openConnections(); });
+      dlg.querySelector("#setSites")?.addEventListener("click", () => { close(); navigate("#/sites"); });
+      dlg.querySelector("#setSetup")?.addEventListener("click", () => { close(); navigate("#/setup"); });
+      dlg.querySelectorAll("[data-lang]").forEach((b) => b.addEventListener("click", () => { if ((b.dataset.lang === "ar") !== isAr()) setLang(b.dataset.lang); }));
       dlg.querySelector("#setAct").addEventListener("click", () => { close(); openActivity(); });
       dlg.querySelector("#setName").value = p.display_name || "";
       dlg.querySelector("#setInstr").value = p.custom_instructions || "";
@@ -1393,20 +1428,22 @@ $("#openSide").addEventListener("click", openSidebar);
 $("#closeSide").addEventListener("click", closeSidebar);
 el.scrim.addEventListener("click", closeSidebar);
 
-// Swipe from the left edge to open, swipe left to close.
+// Swipe from the left edge to open, swipe left to close (mirrored in Arabic).
 (() => {
   let sx = null, sy = 0, dragging = false, startOpen = false, pos = 0;
+  const flip = isAr() ? -1 : 1;
+  const X = (touch) => (flip < 0 ? innerWidth - touch.clientX : touch.clientX);
   document.addEventListener("touchstart", (e) => {
     if (!isPhone() || e.touches.length !== 1 || el.app.hidden) return;
     const t = e.touches[0];
     startOpen = el.app.classList.contains("side-open");
-    if (!startOpen && t.clientX > 24) return;
-    sx = t.clientX; sy = t.clientY; dragging = false;
+    if (!startOpen && X(t) > 24) return;
+    sx = X(t); sy = t.clientY; dragging = false;
   }, { passive: true });
   document.addEventListener("touchmove", (e) => {
     if (sx === null) return;
     const t = e.touches[0];
-    const dx = t.clientX - sx, dy = t.clientY - sy;
+    const dx = X(t) - sx, dy = t.clientY - sy;
     if (!dragging) {
       if (Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy)) { dragging = true; el.app.classList.add("dragging"); }
       else if (Math.abs(dy) > 10) { sx = null; return; }
@@ -1415,7 +1452,7 @@ el.scrim.addEventListener("click", closeSidebar);
     const w = el.sidebar.offsetWidth;
     pos = startOpen ? Math.min(0, dx) : Math.min(0, -w + dx);
     pos = Math.max(-w, pos);
-    el.sidebar.style.transform = `translateX(${pos}px)`;
+    el.sidebar.style.transform = `translateX(${pos * flip}px)`;
     el.scrim.style.opacity = String(1 + pos / w);
     el.scrim.style.pointerEvents = "auto";
   }, { passive: true });

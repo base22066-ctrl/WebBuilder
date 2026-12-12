@@ -1,9 +1,17 @@
 # Sage
 
-A calm, personal AI chat app for phone and desktop. You sign in with a username and PIN,
+A calm, personal AI app for phone and desktop whose main job is the **Website Wizard**:
+describe a website in plain words, look at it, press **Publish**, and get a live link.
+It also keeps a normal chat. You sign in with a username and PIN,
 chats are saved in your own Supabase project, and replies stream in live from DeepSeek
 (or any OpenAI-compatible AI). The AI key stays on the server, never in the browser.
 
+- **Website Wizard** (owner only): step by step, make a new website or change one you
+  made. Every website is a folder in one `Projects` repo on your GitHub, published by
+  GitHub Pages at `https://<you>.github.io/Projects/<name>/`, with a front page listing them
+  all. Websites that save things (forms, sign-ups, menus) get their own tables in this same
+  Supabase project. See [Website Wizard](#website-wizard).
+- English and Arabic app language (the **ع / EN** button), with a right-to-left layout
 - Live replies, word by word, with a **Stop** button
 - Markdown: headings, lists, tables, code blocks with **Copy**
 - Copy, Retry, thumbs up / down on replies; edit a message you sent
@@ -17,7 +25,7 @@ chats are saved in your own Supabase project, and replies stream in live from De
   change waits for your **Approve**, with an exact preview first (see
   [Linking GitHub and Supabase](#linking-github-and-supabase)).
 
-It's plain HTML, CSS and JavaScript (no build step), plus four Supabase Edge Functions.
+It's plain HTML, CSS and JavaScript (no build step), plus five Supabase Edge Functions.
 
 ```
 web/                    the app (this is what gets published)
@@ -28,6 +36,7 @@ supabase/
   functions/signup/     creates accounts (username + PIN)
   functions/connect/    links a person's own GitHub / Supabase accounts
   functions/tools/      the AI's GitHub and Supabase actions
+  functions/sites/      the Website Wizard: publishes websites and their data tables
 .github/workflows/      publish to GitHub Pages, deploy to Supabase
 ```
 
@@ -68,7 +77,6 @@ In the repo: **Settings > Secrets and variables > Actions**.
 | Kind | Name | Value |
 |---|---|---|
 | Secret | `SUPABASE_ACCESS_TOKEN` | the access token from step 1 |
-| Secret | `SUPABASE_DB_PASSWORD` | the database password |
 | Secret | `DEEPSEEK_API_KEY` | your DeepSeek key |
 | Secret | `SIGNUP_CODE` | *optional:* an invite code so others can make accounts |
 | Variable | `SUPABASE_PROJECT_REF` | the project ref |
@@ -90,7 +98,7 @@ Go to the **Actions** tab and run **Deploy Supabase**, then **Publish web app**
 (they also run by themselves when you push changes to `supabase/` or `web/`).
 
 - *Deploy Supabase* creates the tables, saves your secrets in Supabase and deploys
-  the `chat` and `signup` functions.
+  the functions.
 - *Publish web app* writes `config.js` from your variables and publishes the site.
   The address is shown in the run and under Settings > Pages.
 
@@ -110,7 +118,7 @@ get a profile.
 
 1. **Database:** in Supabase, open **SQL Editor**, paste the contents of
    `supabase/migrations/20261212000000_init.sql` and run it, then do the same with
-   `supabase/migrations/20261213000000_connections.sql`.
+   the other files in `supabase/migrations`, in name order.
 2. **Functions:** with the [Supabase CLI](https://supabase.com/docs/guides/cli):
    ```bash
    supabase link --project-ref <ref>
@@ -119,14 +127,48 @@ get a profile.
    supabase functions deploy signup --no-verify-jwt
    supabase functions deploy connect --no-verify-jwt
    supabase functions deploy tools --no-verify-jwt
+   supabase functions deploy sites --no-verify-jwt
    ```
    (You can also add secrets in the dashboard: **Edge Functions > Secrets**.)
 3. **App:** fill in `web/config.js` with your Project URL and anon / publishable key, then
    host the `web` folder anywhere static: GitHub Pages, Netlify, Cloudflare Pages, Vercel…
 
+## Website Wizard
+
+Only the owner (the first account) sees the Wizard. Set it up once:
+
+1. On the GitHub account that should host your websites (it can be the same one that
+   hosts Sage), open **Settings > Developer settings > Personal access tokens >
+   Tokens (classic) > Generate new token (classic)**. Tick the **repo** scope, pick an
+   expiry you like, and create it.
+2. In the Sage repo, add it as the secret **`SITES_GITHUB_TOKEN`** (Settings > Secrets and
+   variables > Actions). Never paste it into a chat. Optional: the variable `SITES_REPO`
+   if you want a repo name other than `Projects`.
+3. Run **Deploy Supabase** again.
+4. In the app open **Website setup** and press **Set it up now**. It creates the `Projects`
+   repo, turns on GitHub Pages and adds the front page. All four checks turn green.
+
+Then press **Website Wizard**:
+
+- **New website or change one** → **name** (this is the web address; it's checked as you
+  type) → **describe it** with quick picks for kind, look and the website's language →
+  **should it save anything?** (many websites don't need to) → **plan** in plain words →
+  **build** with a live preview on phone or desktop size → **Publish** → live link.
+- Nothing is published until you press **Publish**, which lists the address, the files and
+  any data changes. Deleting saved data needs an extra red confirmation.
+- **Download** gives the website as one HTML file (or a zip when it has several pages).
+- **My websites** shows each website: open it, preview it, change it, download it, or go
+  back to an earlier version. Everything is also listed in **Activity**.
+- **Saved data:** tables are named after the website (e.g. `sunny_bakery_messages`). The
+  AI describes tables in a fixed format and the server writes the SQL, so it can never touch
+  the app's own tables or another website's. Visitors can only add or read what the plan
+  says, with size limits; you can see the rows in Supabase > Table Editor.
+- **Note:** a website's code (including its public Supabase key) is public on GitHub Pages.
+  Don't use the Wizard for anything that needs a private login.
+
 ## Linking GitHub and Supabase
 
-Each person links **their own** accounts in **Settings > Connections**. Nothing is shared
+Each person links **their own** accounts in **Settings > Advanced > Connections**. Nothing is shared
 between people, and the person running the app never sees anyone's access.
 
 **Two ways to link:**
@@ -228,6 +270,8 @@ These are Supabase secrets (Edge Functions > Secrets), or GitHub variables if yo
 | `TOKEN_ENCRYPTION_KEY` | derived from the service key | Encrypts linked GitHub / Supabase access. Changing it means everyone links again. |
 | `GITHUB_APP_CLIENT_ID`, `GITHUB_APP_CLIENT_SECRET`, `GITHUB_APP_SLUG` | none | Turn on *Connect with GitHub*. |
 | `SB_OAUTH_CLIENT_ID`, `SB_OAUTH_CLIENT_SECRET` | none | Turn on *Connect with Supabase*. |
+| `SITES_GITHUB_TOKEN` | none | Turns on the Website Wizard (see above). |
+| `SITES_REPO` | `Projects` | The repo that holds your websites. |
 
 DeepSeek changes model names from time to time. If replies fail with a model error, check
 the model list in your DeepSeek dashboard and set `AI_MODEL` (and `AI_THINKING_MODEL`).

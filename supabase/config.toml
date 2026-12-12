@@ -17,3 +17,6 @@ verify_jwt = false
 
 [functions.tools]
 verify_jwt = false
+
+[functions.sites]
+verify_jwt = false
