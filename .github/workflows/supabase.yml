@@ -81,7 +81,7 @@ jobs:
             if [ -n "${!name}" ]; then args+=("$name=${!name}"); fi
           done
           if [ ${#args[@]} -gt 0 ]; then
-            supabase secrets set --project-ref "$PROJECT_REF" "${args[@]}"
+            supabase secrets set --project-ref "$PROJECT_REF" --yes "${args[@]}"
           else
             echo "No secrets to set."
           fi
@@ -89,5 +89,5 @@ jobs:
       - name: Deploy edge functions
         run: |
           for fn in chat signup connect tools; do
-            supabase functions deploy "$fn" --project-ref "$PROJECT_REF" --no-verify-jwt --use-api
+            supabase functions deploy "$fn" --project-ref "$PROJECT_REF" --no-verify-jwt --use-api --yes
           done
