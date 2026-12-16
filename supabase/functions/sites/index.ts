@@ -121,17 +121,40 @@ async function setup(uid: string) {
       name: SITES_REPO, description: "Websites made with the Wizard", auto_init: true, private: false,
       has_wiki: false, has_projects: false,
     });
-    // A brand-new repository can take a moment before its main branch is ready.
-    for (let i = 0; i < 10; i++) {
-      if (await ghs("GET", `${await repoPath()}/git/ref/heads/main`, undefined, { allow404: true })) break;
-      await new Promise((r) => setTimeout(r, 1000));
-    }
+  }
+  // A brand-new repository can take a moment before its branch is ready, and a
+  // repository made by hand can be completely empty (no branch at all). Git's
+  // tree API can't write to an empty repository, so the first file goes in
+  // through the contents API, which can.
+  const branch = repo.default_branch || "main";
+  const hasBranch = async () => !!(await ghs("GET", `${await repoPath()}/git/ref/heads/${branch}`, undefined, { allow404: true }).catch(() => null));
+  let ready = false;
+  for (let i = 0; i < 8 && !ready; i++) {
+    ready = await hasBranch();
+    if (!ready) await new Promise((r) => setTimeout(r, 1000));
+  }
+  if (!ready) {
+    await ghs("PUT", `${await repoPath()}/contents/README.md`, {
+      message: "Start the Projects site", branch,
+      content: btoa("# Projects\n\nWebsites made with the Wizard.\n"),
+    });
+    for (let i = 0; i < 10 && !(await hasBranch()); i++) await new Promise((r) => setTimeout(r, 1000));
   }
   const pages = await ghs("GET", `${await repoPath()}/pages`, undefined, { allow404: true });
   if (!pages) {
-    await ghs("POST", `${await repoPath()}/pages`, { source: { branch: repo.default_branch || "main", path: "/" } }).catch((e) => {
-      if (!/already|409/i.test(String(e))) throw e;
-    });
+    let lastErr: unknown = null;
+    for (let i = 0; i < 4; i++) {
+      try {
+        await ghs("POST", `${await repoPath()}/pages`, { source: { branch, path: "/" } });
+        lastErr = null;
+        break;
+      } catch (e) {
+        if (/already|409/i.test(String(e))) { lastErr = null; break; }
+        lastErr = e;
+        await new Promise((r) => setTimeout(r, 2000));
+      }
+    }
+    if (lastErr) throw lastErr;
   }
   const tree = await treeAt(await headSha());
   if (!tree.has(".nojekyll") || !tree.has("index.html")) {
