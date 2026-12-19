@@ -13,6 +13,9 @@ chats are saved in your own Supabase project, and replies stream in live from De
   Supabase project. See [Website Wizard](#website-wizard).
 - English and Arabic app language (the **ع / EN** button), with a right-to-left layout
 - Live replies, word by word, with a **Stop** button
+- **Attach files** in the chat and in the Website Wizard: PDF, Word, Excel, PowerPoint, text and
+  photos. They are read into text in the browser (photos and scanned PDFs with OCR, English and
+  Arabic), because the AI reads text only. Tap a file to see exactly what was read.
 - Markdown: headings, lists, tables, code blocks with **Copy**
 - Copy, Retry, thumbs up / down on replies; edit a message you sent
 - Chats get a short automatic title; rename, delete, and search them

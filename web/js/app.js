@@ -7,6 +7,7 @@ import { runAgent, newTurn, turnText, savedMeta, historyContent } from "./agent.
 import { filesPreviewHtml } from "./diff.js";
 import { t, isAr, setLang, translatePage } from "./i18n.js";
 import { initWizard, routeScreen, openWizard, siteStatus, wizIcons } from "./wizard.js";
+import { AttachList, pickFiles, savedFile, withFiles, chipHtml, showFileText } from "./attach.js";
 
 /* ---------------- setup ---------------- */
 const cfg = window.SAGE_CONFIG || {};
@@ -50,6 +51,9 @@ const el = {
   homeSlot: $("#homeComposerSlot"), dockSlot: $("#dockComposerSlot"), toBottom: $("#toBottom"),
   meName: $("#meName"), meSub: $("#meSub"), meAvatar: $("#meAvatar"), ctxRow: $("#ctxRow"),
 };
+
+// Files waiting in the composer (see attach.js).
+const attach = new AttachList({ row: $("#attRow"), onChange: () => updateSendBtn() });
 
 const isTouch = matchMedia("(pointer: coarse)").matches;
 const isPhone = () => matchMedia("(max-width: 820px)").matches;
@@ -454,10 +458,18 @@ function userNode(m) {
     });
     return d;
   }
+  const files = m.meta?.files || [];
+  if (files.length) {
+    const row = document.createElement("div");
+    row.className = "att-row sent";
+    row.innerHTML = files.map((f, i) => chipHtml({ ...f, status: "ready" }, { index: i })).join("");
+    d.appendChild(row);
+  }
   const bubble = document.createElement("div");
   bubble.className = "bubble";
   bubble.dir = "auto";
   bubble.textContent = m.content;
+  if (!m.content.trim() && files.length) bubble.hidden = true;
   const acts = document.createElement("div");
   acts.className = "msg-actions";
   acts.innerHTML = `<button class="act" data-act="copy" aria-label=t("Copy") title=t("Copy")>${icons.copy}</button>` +
@@ -590,6 +602,13 @@ window.addEventListener("resize", () => { adjustSpacer(); onScroll(); });
 
 // Message buttons
 el.thread.addEventListener("click", async (e) => {
+  const fileBtn = e.target.closest("[data-att-open]");
+  if (fileBtn) {
+    const m = S.messages.find((x) => x.id === fileBtn.closest(".msg")?.dataset.id);
+    const f = m?.meta?.files?.[Number(fileBtn.dataset.attOpen)];
+    if (f) showFileText({ ...f, status: "ready" });
+    return;
+  }
   const codeBtn = e.target.closest(".code-copy");
   if (codeBtn) {
     const code = codeBtn.closest(".code-block").querySelector("pre code");
@@ -641,7 +660,7 @@ el.thread.addEventListener("click", async (e) => {
     renderThread();
   } else if (act === "edit-save") {
     const text = btn.closest(".edit-box").querySelector("textarea").value.trim();
-    if (!text) return;
+    if (!text && !m.meta?.files?.length) return;
     S.editingId = null;
     if (text === m.content) { renderThread(); return; }
     resendFrom(m, text);
@@ -651,9 +670,13 @@ el.thread.addEventListener("click", async (e) => {
 /* ---------------- sending & replies ---------------- */
 async function send(text) {
   text = text.trim();
-  if (!text) return;
+  if (attach.reading) { toast(t("Wait a moment: the files are still being read.")); return; }
+  const files = attach.ready.map(savedFile);
+  if (!text && !files.length) return;
   if (S.currentId && S.gens.has(S.currentId)) return;
+  const pending = attach.items;
   el.input.value = "";
+  attach.clear();
   autosize();
   updateSendBtn();
   let chatId = S.currentId;
@@ -673,19 +696,21 @@ async function send(text) {
       renderChatList();
     }
     S.errors.delete(chatId);
-    const m = await store.addMessage(chatId, { role: "user", content: text });
+    const m = await store.addMessage(chatId, { role: "user", content: text, meta: files.length ? { files } : {} });
     if (S.currentId === chatId) S.messages.push(m);
     bumpChat(chatId);
-    if (isNew) autoTitle(chatId, text);
+    if (isNew) autoTitle(chatId, text || files.map((f) => f.name.replace(/\.[^.]+$/, "")).join(", "));
     generate(chatId);
   } catch (e) {
     toast(e.message);
-    if (!el.input.value) { el.input.value = text; autosize(); updateSendBtn(); }
+    if (!el.input.value) { el.input.value = text; autosize(); }
+    if (!attach.items.length && pending.length) attach.set(pending);
+    updateSendBtn();
   }
 }
 
 function toHistory(msgs) {
-  return msgs.map((m) => ({ role: m.role, content: m.role === "assistant" ? historyContent(m) : m.content }))
+  return msgs.map((m) => ({ role: m.role, content: m.role === "assistant" ? historyContent(m) : withFiles(m.content, m.meta?.files) }))
     .filter((m) => m.content.trim());
 }
 
@@ -790,7 +815,7 @@ async function resendFrom(userMsg, text) {
     await store.deleteFrom(chatId, userMsg.seq);
     S.messages = S.messages.filter((m) => m.seq < userMsg.seq);
     S.errors.delete(chatId);
-    const m = await store.addMessage(chatId, { role: "user", content: text });
+    const m = await store.addMessage(chatId, { role: "user", content: text, meta: userMsg.meta?.files?.length ? { files: userMsg.meta.files } : {} });
     S.messages.push(m);
     bumpChat(chatId);
     generate(chatId);
@@ -1320,8 +1345,30 @@ function updateSendBtn() {
   const busy = !!(S.currentId && S.gens.has(S.currentId));
   el.sendBtn.classList.toggle("stop", busy);
   el.sendBtn.setAttribute("aria-label", busy ? t("Stop") : t("Send"));
-  el.sendBtn.disabled = !busy && !el.input.value.trim();
+  el.sendBtn.disabled = !busy && ((!el.input.value.trim() && !attach.ready.length) || attach.reading);
 }
+
+/* attached files */
+$("#attachBtn").addEventListener("click", () => pickFiles((files) => { attach.add(files); el.input.focus({ preventScroll: true }); }));
+el.composer.addEventListener("paste", (e) => {
+  const files = Array.from(e.clipboardData?.files || []);
+  if (!files.length) return;
+  e.preventDefault();
+  attach.add(files);
+});
+// Drop files anywhere on the chat (desktop).
+el.main.addEventListener("dragover", (e) => {
+  if (!e.dataTransfer?.types?.includes("Files") || el.main.classList.contains("is-screen")) return;
+  e.preventDefault();
+  el.composer.classList.add("drop");
+});
+el.main.addEventListener("dragleave", (e) => { if (!el.main.contains(e.relatedTarget)) el.composer.classList.remove("drop"); });
+el.main.addEventListener("drop", (e) => {
+  el.composer.classList.remove("drop");
+  if (!e.dataTransfer?.files?.length || el.main.classList.contains("is-screen")) return;
+  e.preventDefault();
+  attach.add(e.dataTransfer.files);
+});
 el.input.addEventListener("input", () => { autosize(); updateSendBtn(); });
 el.input.addEventListener("keydown", (e) => {
   if (e.key === "Enter" && !e.shiftKey && !e.isComposing && !isTouch) {

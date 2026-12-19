@@ -8,9 +8,11 @@ import { t, isAr, dateFmt } from "./i18n.js";
 import {
   slugify, validSlug, parsePlan, parseBuild, applyBuild, dataJs, dataStub, inlinePage, pagesOf, resolvePath, downloadSite,
 } from "./sitekit.js";
+import { AttachList, pickFiles, savedFile, filesBlock, clip } from "./attach.js";
 
 let C; // app context: { ai, cfg, APP_NAME, DEMO, navigate, closeSidebar, renderMarkdown, openSidebar }
 const W_KEY = "sage-wizard";
+const W_FILES_KEY = "sage-wizard-files"; // attached files, kept apart (they can be big)
 
 const scr = {
   root: null, title: null, body: null, back: null,
@@ -349,20 +351,54 @@ function blankWizard(kind = "new") {
     description: "", siteKind: "", style: "", siteLang: isAr() ? "ar" : "en",
     data: "none", dataWhat: [], dataNotes: "",
     planText: "", plan: "", spec: null, planLines: [], planDanger: false, planError: "", feedback: "",
-    built: null, buildText: "", summary: "", changeNote: "", published: null,
+    built: null, buildText: "", summary: "", changeNote: "", published: null, files: [],
   };
 }
+let savedFilesJson = null;
 function saveWizard() {
   try {
-    const { current, ...rest } = W;
+    const { current, files, ...rest } = W;
     localStorage.setItem(W_KEY, JSON.stringify(rest));
   } catch { /* too big or private mode: fine */ }
+  try {
+    const json = JSON.stringify(W.files || []);
+    if (json !== savedFilesJson) { localStorage.setItem(W_FILES_KEY, json); savedFilesJson = json; }
+  } catch { /* too big: the files stay for this visit only */ }
 }
 function loadWizard() {
-  try { const w = JSON.parse(localStorage.getItem(W_KEY) || "null"); if (w && w.step) return { ...blankWizard(w.kind), ...w }; } catch { /* ignore */ }
+  try {
+    const w = JSON.parse(localStorage.getItem(W_KEY) || "null");
+    if (w && w.step) {
+      let files = [];
+      try { files = JSON.parse(localStorage.getItem(W_FILES_KEY) || "[]"); } catch { /* ignore */ }
+      return { ...blankWizard(w.kind), ...w, files: Array.isArray(files) ? files : [] };
+    }
+  } catch { /* ignore */ }
   return null;
 }
-export function clearWizard() { localStorage.removeItem(W_KEY); W = null; }
+export function clearWizard() { localStorage.removeItem(W_KEY); localStorage.removeItem(W_FILES_KEY); savedFilesJson = null; W = null; }
+
+// "Attach files" for a wizard step: chips + a button. Keeps W.files up to date.
+function filesField(help) {
+  return `<div class="field w-files"><span>${esc(t("Files (optional)"))}</span>
+      <p class="w-help small">${esc(help)}</p>
+      <div class="att-row" id="wAtt" hidden></div>
+      <button type="button" class="btn" id="wAttBtn">${clip}<span>${esc(t("Attach files"))}</span></button>
+    </div>`;
+}
+function mountFiles(onChange) {
+  const row = $("#wAtt"), btn = $("#wAttBtn");
+  if (!row || !btn) return null;
+  btn.style.display = "inline-flex"; btn.style.alignItems = "center"; btn.style.gap = "8px";
+  const list = new AttachList({ row, onChange: () => {
+    W.files = list.ready.map(savedFile);
+    saveWizard();
+    onChange?.(list);
+  } });
+  list.set(W.files);
+  btn.addEventListener("click", () => pickFiles((f) => list.add(f)));
+  return list;
+}
 
 // The Wizard button: carry on with an unfinished wizard, or start a new one.
 export function openWizard() {
@@ -508,6 +544,7 @@ async function stepDescribe(head) {
   paint(`${head}<h2 class="w-q">${esc(change ? t("What should change?") : t("Describe your website"))}</h2>
     <p class="w-help">${esc(change ? t("Say it in your own words, for example: make the header green and add an opening hours section.") : t("Say who it's for and what should be on it. The more you say, the closer the first try will be."))}</p>
     <label class="field"><textarea id="wDesc" rows="6" dir="auto" maxlength="6000" placeholder="${esc(change ? t("What should be different?") : t("For example: A website for my bakery in Amman with our menu, opening hours, a few photos and a contact form."))}"></textarea></label>
+    ${filesField(t("For example a menu, a price list, a flyer or your notes (PDF, Word, Excel, photos). The AI uses the text in them. Photos can't be put on the website yet."))}
     ${change ? "" : `<div class="field"><span>${esc(t("Kind of website (optional)"))}</span>${chipRow("siteKind", KINDS, W.siteKind)}</div>
     <div class="field"><span>${esc(t("Look (optional)"))}</span>${chipRow("style", STYLES, W.style)}</div>`}
     <div class="field"><span>${esc(t("Language of the website"))}</span>
@@ -515,6 +552,7 @@ async function stepDescribe(head) {
     <div class="w-actions"><button class="btn primary" data-a="next">${esc(t("Next"))}</button></div>`);
   const ta = $("#wDesc");
   ta.value = W.description;
+  const files = mountFiles(() => { W.planText = ""; W.built = null; saveWizard(); });
   setTimeout(() => ta.focus(), 50);
   ta.addEventListener("input", () => { W.description = ta.value; saveWizard(); });
   scr.body.onclick = (e) => {
@@ -527,7 +565,9 @@ async function stepDescribe(head) {
       return;
     }
     if (e.target.closest('[data-a="next"]')) {
-      if (!ta.value.trim()) { ta.focus(); toast(t("Please describe it in a few words first.")); return; }
+      if (files?.reading) { toast(t("Wait a moment: the files are still being read.")); return; }
+      if (!ta.value.trim() && !W.files.length) { ta.focus(); toast(t("Please describe it in a few words first.")); return; }
+      if (!ta.value.trim()) ta.value = W.kind === "change" ? t("Use the attached files.") : t("Make a website from the attached files.");
       W.description = ta.value.trim();
       W.planText = ""; W.built = null;
       go("data");
@@ -586,6 +626,7 @@ function requestBody() {
     },
     tables: W.tables,
     uiLang: isAr() ? "ar" : "en",
+    ...(W.files?.length ? { attachments: filesBlock(W.files) } : {}),
   };
 }
 
@@ -712,14 +753,17 @@ async function stepBuild(head) {
     root.innerHTML = `<h2 class="w-q">${esc(W.kind === "new" ? t("Your website is ready to look at") : t("Here's the changed website"))}</h2>
       ${W.summary ? `<p class="w-help" dir="auto">${esc(W.summary)}</p>` : ""}
       <div id="wPrev"></div>
-      <div id="wAsk" hidden><label class="field"><span>${esc(t("What should be different?"))}</span><textarea id="wAskText" rows="3" dir="auto" maxlength="3000"></textarea></label></div>
+      <div id="wAsk" hidden><label class="field"><span>${esc(t("What should be different?"))}</span><textarea id="wAskText" rows="3" dir="auto" maxlength="3000"></textarea></label>
+        ${filesField(t("Add or remove files the AI should use for this change."))}</div>
       <div class="w-actions">
         <button class="btn" data-a="ask">${esc(t("Ask for changes"))}</button>
         <button class="btn" data-a="download">${wizIcons.download}<span>${esc(t("Download"))}</span></button>
         <button class="btn primary" data-a="publish">${esc(t("Publish"))}</button>
       </div>`;
     mountPreview($("#wPrev"), files, dataStub(W.spec, siteTables()));
+    askFiles = mountFiles();
   };
+  let askFiles = null;
   const build = async (fixNote = "") => {
     const base = W.built ? W.built.files : await currentFiles();
     progress(fixNote ? t("Making your changes…") : W.kind === "new" ? t("Building your website…") : t("Changing your website…"));
@@ -775,7 +819,9 @@ async function stepBuild(head) {
     if (a === "ask") {
       const box = $("#wAsk");
       if (box.hidden) { box.hidden = false; $("#wAskText").focus(); b.textContent = t("Make these changes"); b.classList.add("primary"); return; }
-      const v = $("#wAskText").value.trim();
+      if (askFiles?.reading) { toast(t("Wait a moment: the files are still being read.")); return; }
+      let v = $("#wAskText").value.trim();
+      if (!v && askFiles?.ready.length) v = t("Use the attached files.");
       if (!v) { $("#wAskText").focus(); return; }
       W.changeNote = v;
       runBuild(v);

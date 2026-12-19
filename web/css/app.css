@@ -224,6 +224,49 @@ svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width:
 .send.stop { background: var(--text); }
 .send.stop .i-send { display: none; }
 .send.stop .i-stop { display: block; }
+/* attached files */
+.attach-btn {
+  width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; color: var(--muted); margin-inline-start: -6px;
+}
+.attach-btn:hover { background: rgba(0, 0, 0, .05); color: var(--text); }
+.attach-btn svg { width: 20px; height: 20px; }
+.composer.drop { border-color: var(--accent); box-shadow: var(--shadow), 0 0 0 3px var(--accent-soft); }
+.att-row { display: flex; gap: 8px; overflow-x: auto; margin: 0 0 8px; padding: 2px 0; scrollbar-width: none; }
+.att-row::-webkit-scrollbar { display: none; }
+.att-row[hidden] { display: none; }
+.att-row.sent { justify-content: flex-end; flex-wrap: wrap; overflow: visible; max-width: min(85%, 620px); margin: 0 0 6px; }
+.att-chip {
+  position: relative; flex: none; display: flex; align-items: center; max-width: 240px; min-height: 52px;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 14px;
+}
+.att-row.sent .att-chip { background: var(--bubble); border-color: transparent; }
+.att-main { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 6px 12px 6px 6px; min-height: 52px; text-align: start; border-radius: 14px; }
+.att-chip.rm .att-main { padding-inline-end: 36px; }
+.att-ic, .att-thumb { width: 38px; height: 38px; flex: none; border-radius: 10px; }
+.att-ic { display: grid; place-items: center; background: var(--accent-soft); color: var(--accent-dark); }
+.att-ic svg { width: 20px; height: 20px; }
+.att-thumb { object-fit: cover; background: var(--side); }
+.att-text { display: flex; flex-direction: column; min-width: 0; line-height: 1.3; }
+.att-text b { font-size: 13.5px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.att-text small { font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 180px; }
+.att-chip.error { border-color: #ecc6bc; background: #fbeee9; }
+.att-chip.error .att-ic { background: #f6dcd4; color: var(--danger); }
+.att-chip.error small { color: var(--danger); white-space: normal; }
+.att-x {
+  position: absolute; top: 50%; inset-inline-end: 4px; transform: translateY(-50%); width: 30px; height: 30px; border-radius: 50%;
+  display: grid; place-items: center; color: var(--muted);
+}
+.att-x::after { content: ""; position: absolute; inset: -7px; } /* bigger tap area */
+.att-x:hover { background: rgba(0, 0, 0, .06); color: var(--text); }
+.att-x svg { width: 15px; height: 15px; }
+.att-preview {
+  margin: 0; padding: 12px 14px; max-height: 55dvh; overflow: auto; background: var(--code-bg); border: 1px solid var(--border);
+  border-radius: 12px; font: 13.5px/1.6 var(--sans); white-space: pre-wrap; overflow-wrap: anywhere; color: var(--text);
+  -webkit-user-select: text; user-select: text;
+}
+.w-files { margin: 0 0 18px; }
+.w-files .att-row { flex-wrap: wrap; overflow: visible; }
+.w-files .btn svg { width: 18px; height: 18px; }
 .disclaimer { text-align: center; color: var(--faint); font-size: 12px; margin: 8px 0 0; }
 .main.is-home .disclaimer { visibility: hidden; }
 

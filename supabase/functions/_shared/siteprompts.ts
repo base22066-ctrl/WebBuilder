@@ -28,6 +28,10 @@ function describeRequest(b: Any): string {
   lines.push(`Language of the website's text: ${r.siteLang === "ar" ? "Arabic (right-to-left, dir=\"rtl\" on <html>)" : r.siteLang === "both" ? "Arabic and English (a language switch)" : "English"}`);
   lines.push(r.data === "yes" ? `It needs to save data.${r.dataNotes ? " What to save: " + str(r.dataNotes, 1000) : ""}` : "It does NOT need a database: a website only.");
   lines.push("", "What the person wants, in their own words:", str(r.description, 6000) || "(nothing more)");
+  const files = str(b.attachments, 80_000);
+  if (files) {
+    lines.push("", "The person also attached files (already turned into text). Use what is in them where it fits, for example menu items, prices, opening hours, names, contact details and wording. Pictures can't be used on the website, only their words:", files);
+  }
   return lines.join("\n");
 }
 
